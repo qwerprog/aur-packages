@@ -166,6 +166,25 @@ def fetch_range_bytes(url: str, start: int = 0, length: int = 262144) -> bytes:
     raise RuntimeError(f"curl range fetch failed: {proc.stderr.decode('utf-8', 'ignore')}")
 
 
+def fetch_text(
+    url: str,
+    headers: dict[str, str] | None = None,
+) -> str:
+    req_headers = {"User-Agent": USER_AGENT}
+    if headers:
+        req_headers.update(headers)
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            req = urllib.request.Request(url, headers=req_headers, method="GET")
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except Exception as exc:
+            last_err = exc
+            time.sleep(attempt * 2)
+    raise RuntimeError(f"Failed fetching {url} after 3 attempts: {last_err}")
+
+
 def fetch_json(
     url: str,
     method: str = "GET",
@@ -581,11 +600,221 @@ def run_qq_mode(pkg_dir: pathlib.Path, force: bool = False) -> None:
     write_github_output({"has_update": "true", "commit_msg": commit_msg})
 
 
+def normalize_apt_pkgver(raw_version: str) -> str:
+    ver = re.sub(r"^\d+:", "", raw_version.strip())
+    ver = re.sub(r"-\d{9,}$", "", ver)
+    return ver.replace("-", "_")
+
+
+def _version_sort_key(ver: str) -> tuple:
+    parts = re.split(r"([0-9]+)", ver)
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in parts if p)
+
+
+def parse_apt_package_stanza(packages_text: str, candidate_names: list[str]) -> dict[str, str]:
+    wanted = set(candidate_names)
+    matches: list[dict[str, str]] = []
+
+    for block in re.split(r"\r?\n\r?\n", packages_text.strip()):
+        if not block.strip():
+            continue
+        fields: dict[str, str] = {}
+        for line in block.splitlines():
+            if not line or line[0] in (" ", "\t"):
+                continue
+            if ":" in line:
+                key, val = line.split(":", 1)
+                fields[key.strip()] = val.strip()
+        if fields.get("Package") in wanted:
+            if all(k in fields for k in ("Version", "Filename", "SHA256")):
+                matches.append(fields)
+
+    if not matches:
+        raise RuntimeError(f"Could not find any package in {candidate_names} inside APT Packages index")
+
+    matches.sort(key=lambda item: _version_sort_key(item["Version"]))
+    return matches[-1]
+
+
+def update_apt_files(
+    pkg_dir: pathlib.Path,
+    apt_base: str,
+    new_pkgver: str,
+    new_rel: str,
+    deb_path_x64: str,
+    deb_path_arm64: str,
+    sha_x64: str,
+    sha_arm64: str,
+) -> None:
+    pkg_name = pkg_dir.name
+    pkgbuild_path = pkg_dir / "PKGBUILD"
+    srcinfo_path = pkg_dir / ".SRCINFO"
+
+    pkgbuild = pkgbuild_path.read_text(encoding="utf-8")
+    srcinfo = srcinfo_path.read_text(encoding="utf-8")
+
+    pkgbuild, n1 = re.subn(r"^pkgver=.*$", f"pkgver={new_pkgver}", pkgbuild, count=1, flags=re.M)
+    pkgbuild, n2 = re.subn(r"^pkgrel=.*$", f"pkgrel={new_rel}", pkgbuild, count=1, flags=re.M)
+    pkgbuild, n3 = re.subn(
+        r'^_deb_path_x86_64=".*"$', f'_deb_path_x86_64="{deb_path_x64}"', pkgbuild, count=1, flags=re.M
+    )
+    pkgbuild, n4 = re.subn(
+        r'^_deb_path_aarch64=".*"$', f'_deb_path_aarch64="{deb_path_arm64}"', pkgbuild, count=1, flags=re.M
+    )
+    pkgbuild, n5 = re.subn(
+        r"^(sha256sums_x86_64=\(\s*')[a-f0-9]{64}('\s*\))",
+        rf"\g<1>{sha_x64}\g<2>",
+        pkgbuild,
+        count=1,
+        flags=re.M,
+    )
+    pkgbuild, n6 = re.subn(
+        r"^(sha256sums_aarch64=\(\s*')[a-f0-9]{64}('\s*\))",
+        rf"\g<1>{sha_arm64}\g<2>",
+        pkgbuild,
+        count=1,
+        flags=re.M,
+    )
+    if (n1, n2, n3, n4, n5, n6) != (1, 1, 1, 1, 1, 1):
+        raise RuntimeError(
+            f"Failed updating APT PKGBUILD fields for {pkg_name}: counts={(n1, n2, n3, n4, n5, n6)}"
+        )
+
+    srcinfo, s1 = re.subn(r"^\tpkgver = .*$", f"\tpkgver = {new_pkgver}", srcinfo, count=1, flags=re.M)
+    srcinfo, s2 = re.subn(r"^\tpkgrel = .*$", f"\tpkgrel = {new_rel}", srcinfo, count=1, flags=re.M)
+    srcinfo, s3 = re.subn(
+        rf"^\tnoextract = {re.escape(pkg_name)}-[^\s]+-(amd64|arm64)\.deb$",
+        rf"\tnoextract = {pkg_name}-{new_pkgver}-\1.deb",
+        srcinfo,
+        flags=re.M,
+    )
+    srcinfo, s4 = re.subn(
+        r"^\tsource_x86_64 = .*$",
+        f"\tsource_x86_64 = {pkg_name}-{new_pkgver}-amd64.deb::{apt_base}/{deb_path_x64}",
+        srcinfo,
+        count=1,
+        flags=re.M,
+    )
+    srcinfo, s5 = re.subn(
+        r"^\tsha256sums_x86_64 = [a-f0-9]{64}$",
+        f"\tsha256sums_x86_64 = {sha_x64}",
+        srcinfo,
+        count=1,
+        flags=re.M,
+    )
+    srcinfo, s6 = re.subn(
+        r"^\tsource_aarch64 = .*$",
+        f"\tsource_aarch64 = {pkg_name}-{new_pkgver}-arm64.deb::{apt_base}/{deb_path_arm64}",
+        srcinfo,
+        count=1,
+        flags=re.M,
+    )
+    srcinfo, s7 = re.subn(
+        r"^\tsha256sums_aarch64 = [a-f0-9]{64}$",
+        f"\tsha256sums_aarch64 = {sha_arm64}",
+        srcinfo,
+        count=1,
+        flags=re.M,
+    )
+    if (s1, s2, s3, s4, s5, s6, s7) != (1, 1, 2, 1, 1, 1, 1):
+        raise RuntimeError(
+            f"Failed updating APT .SRCINFO fields for {pkg_name}: counts={(s1, s2, s3, s4, s5, s6, s7)}"
+        )
+
+    pkgbuild_path.write_text(pkgbuild, encoding="utf-8")
+    srcinfo_path.write_text(srcinfo, encoding="utf-8")
+
+
+def run_apt_mode(
+    pkg_dir: pathlib.Path,
+    apt_base: str,
+    apt_suite: str,
+    apt_packages: list[str],
+    force: bool = False,
+) -> None:
+    pkg_name = pkg_dir.name
+    apt_base = apt_base.rstrip("/")
+    pkgbuild_text = (pkg_dir / "PKGBUILD").read_text(encoding="utf-8")
+    current_ver = parse_pkgbuild_var(pkgbuild_text, "pkgver")
+    current_rel = parse_pkgbuild_var(pkgbuild_text, "pkgrel")
+    current_path_x64 = parse_pkgbuild_var(pkgbuild_text, "_deb_path_x86_64").replace(
+        "${pkgver}", current_ver
+    )
+    current_path_arm64 = parse_pkgbuild_var(pkgbuild_text, "_deb_path_aarch64").replace(
+        "${pkgver}", current_ver
+    )
+    current_sha_x64 = parse_pkgbuild_arch_sha256(pkgbuild_text, "sha256sums_x86_64")
+    current_sha_arm64 = parse_pkgbuild_arch_sha256(pkgbuild_text, "sha256sums_aarch64")
+
+    x64_index_url = f"{apt_base}/dists/{apt_suite}/main/binary-amd64/Packages"
+    arm64_index_url = f"{apt_base}/dists/{apt_suite}/main/binary-arm64/Packages"
+
+    stanza_x64 = parse_apt_package_stanza(fetch_text(x64_index_url), apt_packages)
+    stanza_arm64 = parse_apt_package_stanza(fetch_text(arm64_index_url), apt_packages)
+
+    ver_x64 = normalize_apt_pkgver(stanza_x64["Version"])
+    ver_arm64 = normalize_apt_pkgver(stanza_arm64["Version"])
+    if ver_x64 != ver_arm64:
+        print(
+            f"[{pkg_name}] Upstream arch versions differ (amd64={ver_x64}, arm64={ver_arm64}); "
+            "waiting for both architectures to align."
+        )
+        write_github_output({"has_update": "false"})
+        return
+
+    upstream_ver = ver_x64
+    path_x64 = stanza_x64["Filename"].lstrip("/")
+    path_arm64 = stanza_arm64["Filename"].lstrip("/")
+    sha_x64 = stanza_x64["SHA256"].lower()
+    sha_arm64 = stanza_arm64["SHA256"].lower()
+
+    print(f"[{pkg_name}] Current:  {current_ver}-{current_rel} (amd64={current_sha_x64[:12]}...)")
+    print(f"[{pkg_name}] Upstream: {upstream_ver} (amd64={sha_x64[:12]}..., arm64={sha_arm64[:12]}...)")
+
+    if (
+        not force
+        and upstream_ver == current_ver
+        and path_x64 == current_path_x64
+        and path_arm64 == current_path_arm64
+        and sha_x64 == current_sha_x64
+        and sha_arm64 == current_sha_arm64
+    ):
+        print(f"[{pkg_name}] Already at latest upstream version and checksums.")
+        write_github_output({"has_update": "false"})
+        return
+
+    if upstream_ver != current_ver:
+        new_rel = "1"
+        commit_msg = f"chore(release): bump {pkg_name} to {upstream_ver}"
+    else:
+        new_rel = str(int(current_rel) + 1)
+        commit_msg = f"fix({pkg_name}): update sha256 checksums for {upstream_ver}-{new_rel}"
+
+    update_apt_files(
+        pkg_dir,
+        apt_base,
+        upstream_ver,
+        new_rel,
+        path_x64,
+        path_arm64,
+        sha_x64,
+        sha_arm64,
+    )
+    print(f"[{pkg_name}] Updated PKGBUILD and .SRCINFO -> {upstream_ver}-{new_rel}")
+    write_github_output({"has_update": "true", "commit_msg": commit_msg})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["deb", "qq"], default="deb")
+    parser.add_argument("--mode", choices=["deb", "qq", "apt"], default="deb")
     parser.add_argument("--pkg-dir", required=True, help="Package directory name")
     parser.add_argument("--deb-url", help="Upstream .deb URL (required for mode=deb)")
+    parser.add_argument("--apt-base", help="APT repository base URL (required for mode=apt)")
+    parser.add_argument("--apt-suite", help="APT suite name (required for mode=apt)")
+    parser.add_argument(
+        "--apt-package",
+        help="Comma-separated candidate Debian package names (required for mode=apt)",
+    )
     parser.add_argument("--force", action="store_true", help="Force full download and check")
     args = parser.parse_args()
 
@@ -601,8 +830,17 @@ def main() -> int:
             print("Error: --deb-url is required when --mode=deb", file=sys.stderr)
             return 1
         run_deb_mode(pkg_dir, args.deb_url, force=force)
-    else:
+    elif args.mode == "qq":
         run_qq_mode(pkg_dir, force=force)
+    else:
+        if not args.apt_base or not args.apt_suite or not args.apt_package:
+            print(
+                "Error: --apt-base, --apt-suite, and --apt-package are required when --mode=apt",
+                file=sys.stderr,
+            )
+            return 1
+        candidates = [p.strip() for p in args.apt_package.split(",") if p.strip()]
+        run_apt_mode(pkg_dir, args.apt_base, args.apt_suite, candidates, force=force)
     return 0
 
 

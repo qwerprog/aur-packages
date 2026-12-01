@@ -1,0 +1,50 @@
+name: Check & Auto-Update SpaceX Grok Build to AUR
+
+on:
+  schedule:
+    # Run every day at 04:11 UTC (12:11 PM CST, off-peak minute)
+    - cron: '11 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force_sync:
+        description: 'Force sync and push to AUR even if version has not changed'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-spacex-grok-build
+  cancel-in-progress: false
+
+jobs:
+  check-and-update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check Upstream Version and Hash
+        id: check_upstream
+        run: |
+          python3 .github/scripts/check_and_update.py \
+            --mode apt \
+            --pkg-dir spacex-grok-build \
+            --apt-base https://downloads.cursor.com/aptrepo \
+            --apt-suite stable \
+            --apt-package cursor,grok-build
+
+      - name: Commit and Push Update to GitHub
+        if: steps.check_upstream.outputs.has_update == 'true'
+        env:
+          COMMIT_MSG: ${{ steps.check_upstream.outputs.commit_msg }}
+        run: .github/scripts/commit_and_push_github.sh spacex-grok-build "$COMMIT_MSG"
+
+      - name: Push to AUR
+        if: steps.check_upstream.outputs.has_update == 'true' || inputs.force_sync == true
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: .github/scripts/push_aur.sh spacex-grok-build
