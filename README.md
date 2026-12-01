@@ -12,6 +12,8 @@
 
 | 软件包名称 | 当前版本 | AUR 链接 | 核心特性与亮点 |
 | :--- | :--- | :--- | :--- |
+| **[spacex-grok-build](./spacex-grok-build)** | ![AUR version](https://img.shields.io/aur/version/spacex-grok-build?color=blue&logo=archlinux) | [AUR 页面](https://aur.archlinux.org/packages/spacex-grok-build) | • SpaceX Grok Build（原 Cursor）桌面版 AI 代码编辑器双架构（`x86_64` / `aarch64`）封装<br>• 原生 Wayland 自动探测与 Fcitx5 `text-input-v3` 输入法光标跟随<br>• 支持 `~/.config/grok-build-flags.conf`（兼容 `cursor-flags.conf`）自定义启动参数与纯 CLI 子命令透传<br>• 标准化 `/usr/bin/grok-build`、`/usr/bin/cursor` 与 `/usr/bin/spacex-grok-build` 指令及 Zsh 补全迁移 |
+| **[spacex-grok-bot](./spacex-grok-bot)** | ![AUR version](https://img.shields.io/aur/version/spacex-grok-bot?color=blue&logo=archlinux) | [AUR 页面](https://aur.archlinux.org/packages/spacex-grok-bot) | • SpaceX Grok Bot（原 Sand）桌面 AI 助手双架构（`x86_64` / `aarch64`）无修改原包封装<br>• 原生 Wayland 自动探测、Fcitx5 `text-input-v3` 输入法支持与 `~/.config/grok-bot-flags.conf` 自定义参数<br>• 自动安装官方 AppArmor userns 配置并按内核能力自动处理 `chrome-sandbox` 权限<br>• 标准化 `/usr/bin/grok-bot`、`/usr/bin/sand` 与 `/usr/bin/spacex-grok-bot` 指令 |
 | **[tencent-wechat](./tencent-wechat)** | ![AUR version](https://img.shields.io/aur/version/tencent-wechat?color=blue&logo=archlinux) | [AUR 页面](https://aur.archlinux.org/packages/tencent-wechat) | • 原生 Wayland 自动探测与 Fcitx5 `text-input-v3` 选词框跟随<br>• 真实宿主 `$HOME` 映射（彻底解决文件管理器拖拽发送失效问题）<br>• 敏感隐私目录遮蔽（使用空 tmpfs 隔离保护 `~/.ssh` 和 `~/.gnupg`）<br>• 历史聊天记录数据库防分化软链自动维护 |
 | **[tencent-qq](./tencent-qq)** | ![AUR version](https://img.shields.io/aur/version/tencent-qq?color=blue&logo=archlinux) | [AUR 页面](https://aur.archlinux.org/packages/tencent-qq) | • 原生 Ozone Wayland 自动探测与 `text-input-v3` 输入法光标跟随<br>• 轻量级 Bubblewrap 隐私沙盒隔离与敏感密钥遮蔽<br>• 自动清理官方包内置的易损组件 `libssh2.so.1`<br>• 标准化 `/usr/bin/qq` 与 `/usr/bin/tencent-qq` 指令 |
 | **[eusoft-eudic](./eusoft-eudic)** | ![AUR version](https://img.shields.io/aur/version/eusoft-eudic?color=blue&logo=archlinux) | [AUR 页面](https://aur.archlinux.org/packages/eusoft-eudic) | • 欧路词典 Linux 官方客户端社区重打包与维护<br>• 移除过时捆绑库与冲突的 `libxkbcommon-x11`，彻底修复启动崩溃（SIGSEGV）<br>• 标准化 `/usr/bin/eudic` 与 `/usr/bin/eusoft-eudic` 快捷指令及桌面图标 |
@@ -30,6 +32,10 @@
 推荐使用 Arch Linux AUR 助手（例如 `paru` 或 `yay`）直接安装：
 
 ```bash
+# 安装 SpaceX Grok 系列
+paru -S spacex-grok-build  # Grok Build 桌面版 (原 Cursor)
+paru -S spacex-grok-bot    # Grok Bot 桌面助手 (原 Sand)
+
 # 安装腾讯应用系列
 paru -S tencent-wechat
 paru -S tencent-qq
@@ -59,6 +65,8 @@ aur-packages/
 │   │   ├── commit_and_push_github.sh   # 并发安全的 GitHub 变更自动提交与变基推送脚本
 │   │   └── push_aur.sh                 # AUR Git 仓库同步推送脚本
 │   └── workflows/
+│       ├── sync-spacex-grok-build.yml  # SpaceX Grok Build 每日上游版本检测与 AUR 自动同步
+│       ├── sync-spacex-grok-bot.yml    # SpaceX Grok Bot 每日上游版本检测与 AUR 自动同步
 │       ├── sync-tencent-wechat.yml     # 微信每日上游版本检测与 AUR 自动同步
 │       ├── sync-tencent-qq.yml         # QQ 每日上游版本检测与 AUR 自动同步
 │       ├── sync-eusoft-eudic.yml       # 欧路词典每日上游版本检测与 AUR 自动同步
@@ -70,6 +78,8 @@ aur-packages/
 │       ├── sync-eusoft-ting-de.yml     # 每日德语听力每日上游版本检测与 AUR 自动同步
 │       └── sync-eusoft-ting-es.yml     # 每日西语听力每日上游版本检测与 AUR 自动同步
 │
+├── spacex-grok-build/            # SpaceX Grok Build (原 Cursor) AUR 软件包工程
+├── spacex-grok-bot/              # SpaceX Grok Bot (原 Sand) AUR 软件包工程
 ├── tencent-wechat/               # 微信 AUR 软件包工程
 ├── tencent-qq/                   # QQ AUR 软件包工程
 ├── eusoft-eudic/                 # 欧路词典 (英语/综合) AUR 软件包工程
@@ -100,5 +110,5 @@ aur-packages/
 
 ## 免责声明与授权条款
 
-- 本项目所打包的软件本体（如微信、QQ、欧路词典等）均为原权利人（如腾讯科技、上海潜言信息科技等）享有著作权的专有软件。本仓库仅提供针对 Arch Linux 环境的社区安装脚本与运行时封装工具。
+- 本项目所打包的软件本体（如 Grok Build、Grok Bot、微信、QQ、欧路词典等）均为原权利人（如 SpaceX / SpaceXSI、腾讯科技、上海潜言信息科技等）享有著作权的专有软件。本仓库仅提供针对 Arch Linux 环境的社区安装脚本与运行时封装工具。
 - 本仓库所编写的构建脚本、启动器包装脚本以及相关配置文件均在开源社区兼容协议下提供。

@@ -12,6 +12,8 @@ This monorepo manages PKGBUILDs and runtime wrappers for packages maintained on 
 
 | Package | Version | AUR Link | Features & Highlights |
 | :--- | :--- | :--- | :--- |
+| **[spacex-grok-build](./spacex-grok-build)** | ![AUR version](https://img.shields.io/aur/version/spacex-grok-build?color=blue&logo=archlinux) | [AUR](https://aur.archlinux.org/packages/spacex-grok-build) | • SpaceX Grok Build (formerly Cursor) AI code editor repackaged for `x86_64` and `aarch64`<br>• Native Wayland auto-detection & Fcitx5 `text-input-v3` IME cursor tracking<br>• Custom user flags via `~/.config/grok-build-flags.conf` (fallback `cursor-flags.conf`) with pure CLI subcommand pass-through<br>• Standardized `/usr/bin/grok-build`, `/usr/bin/cursor`, and `/usr/bin/spacex-grok-build` commands plus Arch Zsh completions |
+| **[spacex-grok-bot](./spacex-grok-bot)** | ![AUR version](https://img.shields.io/aur/version/spacex-grok-bot?color=blue&logo=archlinux) | [AUR](https://aur.archlinux.org/packages/spacex-grok-bot) | • SpaceX Grok Bot (formerly Sand) desktop AI agent repackaged unmodified for `x86_64` and `aarch64`<br>• Native Wayland auto-detection, Fcitx5 `text-input-v3` IME support, and `~/.config/grok-bot-flags.conf` custom flags<br>• Installs official AppArmor userns profile and auto-configures `chrome-sandbox` permissions<br>• Standardized `/usr/bin/grok-bot`, `/usr/bin/sand`, and `/usr/bin/spacex-grok-bot` commands |
 | **[tencent-wechat](./tencent-wechat)** | ![AUR version](https://img.shields.io/aur/version/tencent-wechat?color=blue&logo=archlinux) | [AUR](https://aur.archlinux.org/packages/tencent-wechat) | • Native Wayland auto-detection & Fcitx5 `text-input-v3` candidate box tracking<br>• Real host `$HOME` bind (resolves file manager drag-and-drop sending issues)<br>• Sensitive directory masking (empty tmpfs isolation for `~/.ssh` and `~/.gnupg`)<br>• Automatic symlink maintenance to prevent chat history database fragmentation |
 | **[tencent-qq](./tencent-qq)** | ![AUR version](https://img.shields.io/aur/version/tencent-qq?color=blue&logo=archlinux) | [AUR](https://aur.archlinux.org/packages/tencent-qq) | • Native Ozone Wayland auto-detection & `text-input-v3` IME cursor tracking<br>• Lightweight Bubblewrap privacy sandbox with key masking<br>• Automated cleanup of vulnerable bundled `libssh2.so.1`<br>• Standardized `/usr/bin/qq` and `/usr/bin/tencent-qq` commands |
 | **[eusoft-eudic](./eusoft-eudic)** | ![AUR version](https://img.shields.io/aur/version/eusoft-eudic?color=blue&logo=archlinux) | [AUR](https://aur.archlinux.org/packages/eusoft-eudic) | • Official Eudic Linux client community repackage & maintenance<br>• Cleaned up obsolete bundled libraries and conflicting `libxkbcommon-x11` (fixing SIGSEGV crash on startup)<br>• Standardized `/usr/bin/eudic` & `/usr/bin/eusoft-eudic` commands and desktop icons |
@@ -30,6 +32,10 @@ This monorepo manages PKGBUILDs and runtime wrappers for packages maintained on 
 Install using your preferred AUR helper (e.g., `paru` or `yay`):
 
 ```bash
+# SpaceX Grok applications
+paru -S spacex-grok-build  # Grok Build Desktop (formerly Cursor)
+paru -S spacex-grok-bot    # Grok Bot Desktop Agent (formerly Sand)
+
 # Tencent applications
 paru -S tencent-wechat
 paru -S tencent-qq
@@ -59,6 +65,8 @@ aur-packages/
 │   │   ├── commit_and_push_github.sh   # Concurrency-safe GitHub commit & rebase push helper
 │   │   └── push_aur.sh                 # AUR Git repository sync helper
 │   └── workflows/
+│       ├── sync-spacex-grok-build.yml  # Daily upstream check & auto-sync to AUR for SpaceX Grok Build
+│       ├── sync-spacex-grok-bot.yml    # Daily upstream check & auto-sync to AUR for SpaceX Grok Bot
 │       ├── sync-tencent-wechat.yml     # Daily upstream check & auto-sync to AUR for WeChat
 │       ├── sync-tencent-qq.yml         # Daily upstream check & auto-sync to AUR for QQ
 │       ├── sync-eusoft-eudic.yml       # Daily upstream check & auto-sync to AUR for Eudic
@@ -70,6 +78,8 @@ aur-packages/
 │       ├── sync-eusoft-ting-de.yml     # Daily upstream check & auto-sync to AUR for Daily German Listening
 │       └── sync-eusoft-ting-es.yml     # Daily upstream check & auto-sync to AUR for Daily Spanish Listening
 │
+├── spacex-grok-build/            # SpaceX Grok Build (formerly Cursor) AUR package files
+├── spacex-grok-bot/              # SpaceX Grok Bot (formerly Sand) AUR package files
 ├── tencent-wechat/               # WeChat AUR package files
 ├── tencent-qq/                   # QQ AUR package files
 ├── eusoft-eudic/                 # Eudic AUR package files
@@ -100,5 +110,5 @@ Each package directory is independently maintained and synchronized with the off
 
 ## Disclaimer & License
 
-- The underlying software binaries (such as WeChat, QQ, Eudic, Ting, etc.) are proprietary products owned by their respective copyright holders (Tencent Technology, Shanghai Qianyan Information Technology, etc.). This repository provides only community packaging scripts and runtime wrappers for Arch Linux.
+- The underlying software binaries (such as Grok Build, Grok Bot, WeChat, QQ, Eudic, Ting, etc.) are proprietary products owned by their respective copyright holders (SpaceX / SpaceXSI, Tencent Technology, Shanghai Qianyan Information Technology, etc.). This repository provides only community packaging scripts and runtime wrappers for Arch Linux.
 - Packaging scripts, wrapper scripts, and configuration files created in this repository are provided under open-source community-compatible terms.
