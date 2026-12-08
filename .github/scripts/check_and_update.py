@@ -138,7 +138,12 @@ def extract_version_from_deb_prefix(data: bytes) -> str | None:
     return None
 
 
-def fetch_range_bytes(url: str, start: int = 0, length: int = 262144) -> bytes:
+def fetch_range_bytes(
+    url: str,
+    start: int = 0,
+    length: int = 262144,
+    attempts: int = 4,
+) -> bytes:
     end = start + length - 1
     cmd = [
         "curl",
@@ -147,23 +152,29 @@ def fetch_range_bytes(url: str, start: int = 0, length: int = 262144) -> bytes:
         "--connect-timeout",
         "15",
         "--speed-limit",
-        "10240",
+        "4096",
         "--speed-time",
-        "15",
-        "--retry",
-        "3",
-        "--retry-delay",
-        "2",
+        "20",
+        "--max-time",
+        "90",
         "-A",
         USER_AGENT,
         "-r",
         f"{start}-{end}",
         url,
     ]
-    proc = subprocess.run(cmd, capture_output=True)
-    if proc.returncode == 0 and proc.stdout:
-        return proc.stdout
-    raise RuntimeError(f"curl range fetch failed: {proc.stderr.decode('utf-8', 'ignore')}")
+    last_err = ""
+    for attempt in range(1, attempts + 1):
+        # Retry in Python rather than curl --retry: retrying curl while writing to
+        # stdout appends retry output after partial bytes from failed attempts.
+        proc = subprocess.run(cmd, capture_output=True)
+        if proc.returncode == 0 and proc.stdout:
+            return proc.stdout
+        stderr = proc.stderr.decode("utf-8", "ignore").strip()
+        last_err = f"exit {proc.returncode}: {stderr}" if stderr else f"exit {proc.returncode}"
+        if attempt < attempts:
+            time.sleep(attempt * 2)
+    raise RuntimeError(f"curl range fetch failed after {attempts} attempts ({last_err})")
 
 
 def fetch_text(
@@ -396,6 +407,12 @@ def run_deb_mode(pkg_dir: pathlib.Path, deb_url: str, force: bool = False) -> No
         raw_prefix_ver = extract_version_from_deb_prefix(prefix_bytes)
         if raw_prefix_ver:
             prefix_ver = raw_prefix_ver.replace("-", "_")
+        else:
+            print(
+                f"[{pkg_name}] Prefix range check returned {len(prefix_bytes)} bytes "
+                f"without a parseable control Version (head={prefix_bytes[:16]!r}); "
+                "proceeding to full check."
+            )
     except Exception as exc:
         print(f"[{pkg_name}] Prefix range check unavailable ({exc}); proceeding to full check.")
 
@@ -499,6 +516,12 @@ def resolve_qq_upstream(
     try:
         prefix_bytes = fetch_range_bytes(signed_url, 0, 262144)
         base_pkgver = extract_version_from_deb_prefix(prefix_bytes)
+        if not base_pkgver:
+            print(
+                f"[tencent-qq] Range fetch returned {len(prefix_bytes)} bytes "
+                f"without a parseable control Version (head={prefix_bytes[:16]!r}), "
+                "falling back to full download."
+            )
     except Exception as exc:
         print(f"[tencent-qq] Range fetch failed ({exc}), falling back to full download.")
         base_pkgver = None
@@ -805,6 +828,8 @@ def run_apt_mode(
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["deb", "qq", "apt"], default="deb")
     parser.add_argument("--pkg-dir", required=True, help="Package directory name")
